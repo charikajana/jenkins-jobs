@@ -1,0 +1,34 @@
+---
+- name: Monitor GCP Foundation Infrastructure & Applications
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    jenkins_url: "http://{{ jenkins_ip | default('127.0.0.1') }}:8080/login"
+    nginx_health_url: "http://{{ nginx_ip | default('127.0.0.1') }}/healthz"
+    cloudsql_host: "{{ cloudsql_ip | default('') }}"
+
+  tasks:
+    - name: Verify Jenkins application is responding on port 8080
+      ansible.builtin.uri:
+        url: "{{ jenkins_url }}"
+        method: GET
+        status_code: [200, 403]
+        timeout: 10
+      when: jenkins_ip is defined and jenkins_ip != ""
+
+    - name: Verify Nginx Load Balancer health endpoint is responding
+      ansible.builtin.uri:
+        url: "{{ nginx_health_url }}"
+        method: GET
+        status_code: [200]
+        timeout: 10
+      when: nginx_ip is defined and nginx_ip != ""
+
+    - name: Verify Cloud SQL PostgreSQL is reachable on port 5432
+      ansible.builtin.wait_for:
+        host: "{{ cloudsql_host }}"
+        port: 5432
+        timeout: 10
+      when: cloudsql_host != ""
