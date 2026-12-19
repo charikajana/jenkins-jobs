@@ -1,0 +1,47 @@
+pipeline {
+  agent any
+
+  parameters {
+    run(
+      name: 'buildNumber',
+      projectName: 'webapp-build-and-deploy',
+      filter: 'SUCCESSFUL',
+      description: 'Automatically lists successful builds from WebApp - Build & Deploy'
+    )
+    choice(
+      name: 'Env',
+      choices: ['Dev', 'CERT', 'PROD'],
+      description: 'Target deployment environment'
+    )
+  }
+
+  stages {
+    stage('Validate Parameters') {
+      steps {
+        echo "Selected Build URL : ${params.buildNumber}"
+        echo "Selected Build #   : ${env.buildNumber_NUMBER}"
+        echo "Target Environment : ${params.Env}"
+      }
+    }
+
+    stage('Deploy to Environment') {
+      steps {
+        script {
+          if (params.Env == 'PROD') {
+            echo "Deploying Build #${env.buildNumber_NUMBER} to PROD..."
+          } else if (params.Env == 'CERT') {
+            echo "Deploying Build #${env.buildNumber_NUMBER} to CERT..."
+          } else {
+            echo "Deploying Build #${env.buildNumber_NUMBER} to Dev..."
+          }
+        }
+      }
+    }
+
+    stage('Verify Deployment') {
+      steps {
+        echo "Build #${env.buildNumber_NUMBER} successfully deployed to ${params.Env}."
+      }
+    }
+  }
+}

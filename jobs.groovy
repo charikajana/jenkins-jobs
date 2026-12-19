@@ -35,3 +35,21 @@ pipelineJob('webapp-build-and-deploy') {
     }
   }
 }
+
+pipelineJob('webapp-deploy') {
+  displayName('WebApp - Deploy to Environment')
+  description('Deploys a selected build number to Dev, CERT, or PROD')
+  definition {
+    cpsScm {
+      scm {
+        git {
+          remote {
+            url('https://github.com/charikajana/jenkins-jobs.git')
+          }
+          branch('*/main')
+        }
+      }
+      scriptPath('pipelines/webapp-deploy/Jenkinsfile')
+    }
+  }
+}
