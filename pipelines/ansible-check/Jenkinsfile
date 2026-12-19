@@ -1,0 +1,16 @@
+pipeline {
+  agent any
+
+  stages {
+    stage('Run Ansible Verification') {
+      steps {
+        sh 'ansible-playbook /opt/ansible-monitor/verify_jenkins.yml'
+      }
+    }
+    stage('Show Recent Monitor Logs') {
+      steps {
+        sh 'tail -n 10 /var/log/ansible-monitor.log || true'
+      }
+    }
+  }
+}

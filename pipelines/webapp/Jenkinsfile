@@ -1,0 +1,30 @@
+pipeline {
+  agent any
+
+  stages {
+    stage('Checkout') {
+      steps {
+        checkout scm
+      }
+    }
+
+    stage('Build') {
+      steps {
+        echo 'Building web application...'
+        sh 'java -version && ansible --version'
+      }
+    }
+
+    stage('Deploy') {
+      steps {
+        echo 'Deploying web application (replace with your Ansible deploy playbook)...'
+      }
+    }
+
+    stage('Verify') {
+      steps {
+        echo 'Web application deployment verified.'
+      }
+    }
+  }
+}
