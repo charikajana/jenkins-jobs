@@ -9,7 +9,7 @@ pipeline {
     }
     stage('Show Recent Monitor Logs') {
       steps {
-        sh 'tail -n 10 /var/log/ansible-monitor.log || true'
+        sh 'tail -n 10 /var/log/ansible-monitor/ansible-monitor.log || true'
       }
     }
   }
