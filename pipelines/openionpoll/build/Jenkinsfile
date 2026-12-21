@@ -4,6 +4,7 @@ pipeline {
   environment {
     TARGET_ENV = "${env.JOB_NAME.tokenize('/')[0]}"
     APP_REPO   = 'https://github.com/charikajana/OpenionPoll.git'
+    NEXUS_REPO = 'openionpoll-releases'
   }
 
   stages {
@@ -32,7 +33,29 @@ pipeline {
     stage('Archive Artifact') {
       steps {
         archiveArtifacts artifacts: 'target/*.war,target/*.jar,dist/*', allowEmptyArchive: true
-        echo "Build #${BUILD_NUMBER} for ${TARGET_ENV} completed."
+      }
+    }
+
+    stage('Upload to Nexus') {
+      steps {
+        withCredentials([usernamePassword(credentialsId: 'nexus-credentials', usernameVariable: 'NEXUS_USER', passwordVariable: 'NEXUS_PASS')]) {
+          sh '''
+            if [ -z "${NEXUS_URL:-}" ]; then
+              echo "ERROR: NEXUS_URL is not set in Jenkins Global Environment Variables."
+              exit 1
+            fi
+            ARTIFACT=$(ls -1 target/*.war target/*.jar dist/* 2>/dev/null | head -n 1 || true)
+            if [ -z "$ARTIFACT" ]; then
+              echo "ERROR: No build artifact found to upload."
+              exit 1
+            fi
+            FILENAME=$(basename "$ARTIFACT")
+            DEST="${NEXUS_URL}/repository/${NEXUS_REPO}/${TARGET_ENV}/${BUILD_NUMBER}/${FILENAME}"
+            echo "Uploading $ARTIFACT to $DEST ..."
+            curl -fsSL -u "$NEXUS_USER:$NEXUS_PASS" --upload-file "$ARTIFACT" "$DEST"
+            echo "Uploaded successfully to Nexus."
+          '''
+        }
       }
     }
   }

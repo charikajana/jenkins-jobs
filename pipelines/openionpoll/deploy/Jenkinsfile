@@ -3,6 +3,7 @@ pipeline {
 
   environment {
     TARGET_ENV = "${env.JOB_NAME.tokenize('/')[0]}"
+    NEXUS_REPO = 'openionpoll-releases'
   }
 
   stages {
@@ -11,6 +12,30 @@ pipeline {
         echo "Environment : ${env.TARGET_ENV}"
         echo "Build URL   : ${params.buildNumber ?: 'latest'}"
         echo "Build #     : ${env.buildNumber_NUMBER ?: 'latest'}"
+      }
+    }
+
+    stage('Download Artifact from Nexus') {
+      steps {
+        withCredentials([usernamePassword(credentialsId: 'nexus-credentials', usernameVariable: 'NEXUS_USER', passwordVariable: 'NEXUS_PASS')]) {
+          sh '''
+            BUILD_ID="${buildNumber_NUMBER:-}"
+            if [ -z "$BUILD_ID" ] || [ -z "${NEXUS_URL:-}" ]; then
+              echo "Skipping Nexus download (missing buildNumber or NEXUS_URL)."
+              exit 0
+            fi
+            ASSET_URL=$(curl -fsSL -u "$NEXUS_USER:$NEXUS_PASS" \
+              "${NEXUS_URL}/service/rest/v1/search/assets?repository=${NEXUS_REPO}&group=/${TARGET_ENV}/${BUILD_ID}" \
+              | python3 -c "import sys,json; items=json.load(sys.stdin).get('items',[]); print(items[0]['downloadUrl'] if items else '')")
+            if [ -z "$ASSET_URL" ]; then
+              echo "ERROR: No artifact found in Nexus for ${TARGET_ENV}/${BUILD_ID}"
+              exit 1
+            fi
+            mkdir -p deploy-artifact
+            curl -fsSL -u "$NEXUS_USER:$NEXUS_PASS" -o "deploy-artifact/$(basename "$ASSET_URL")" "$ASSET_URL"
+            ls -lh deploy-artifact/
+          '''
+        }
       }
     }
 
