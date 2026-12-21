@@ -63,6 +63,9 @@ pipelineJob('webapp-deploy') {
   pipelineJob("${envName}/build") {
     displayName("OpenionPoll - Build (${envName})")
     description("Builds https://github.com/charikajana/OpenionPoll.git for ${envName}")
+    parameters {
+      stringParam('BRANCH', 'main', 'Git branch of OpenionPoll to build')
+    }
     definition {
       cpsScm {
         scm {
@@ -110,7 +113,11 @@ pipelineJob('webapp-deploy') {
               }.collect { p ->
                 def parts = p.split('/')
                 parts.size() >= 2 ? parts[1] : null
-              }.findAll { it != null && it.isInteger() }.unique().sort { a, b -> (b as int) <=> (a as int) }
+              }.findAll { it != null && it != '' }.unique().sort { a, b ->
+                def numA = (a.tokenize('-')[-1].isInteger()) ? (a.tokenize('-')[-1] as int) : 0
+                def numB = (b.tokenize('-')[-1].isInteger()) ? (b.tokenize('-')[-1] as int) : 0
+                numB <=> numA
+              }
               return builds ?: ['no-builds-in-nexus']
             } catch (Exception e) {
               return ["error: \${e.message}"]

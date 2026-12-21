@@ -1,6 +1,10 @@
 pipeline {
   agent any
 
+  parameters {
+    string(name: 'BRANCH', defaultValue: 'main', description: 'Git branch of OpenionPoll to build')
+  }
+
   environment {
     TARGET_ENV = "${env.JOB_NAME.tokenize('/')[0]}"
     APP_REPO   = 'https://github.com/charikajana/OpenionPoll.git'
@@ -10,14 +14,14 @@ pipeline {
   stages {
     stage('Checkout OpenionPoll') {
       steps {
-        git branch: 'main', url: "${env.APP_REPO}"
+        git branch: "${params.BRANCH ?: 'main'}", url: "${env.APP_REPO}"
       }
     }
 
     stage('Build') {
       steps {
         sh '''
-          echo "Building OpenionPoll for environment: ${TARGET_ENV} (Build #${BUILD_NUMBER})"
+          echo "Building OpenionPoll for environment: ${TARGET_ENV} (Branch: ${BRANCH:-main}, Build #${BUILD_NUMBER})"
           if [ -f pom.xml ]; then
             mvn clean package -DskipTests
           elif [ -f package.json ]; then
@@ -49,11 +53,17 @@ pipeline {
               echo "ERROR: No build artifact found to upload."
               exit 1
             fi
+            APP_VERSION="1.0.0"
+            if [ -f pom.xml ]; then
+              APP_VERSION=$(python3 -c "import xml.etree.ElementTree as ET; r=ET.parse('pom.xml').getroot(); ns={'m':r.tag.split('}')[0].strip('{')} if '}' in r.tag else {}; v=r.find('m:version' if ns else 'version', ns); print(v.text.replace('-SNAPSHOT','') if v is not None else '1.0.0')" 2>/dev/null || echo "1.0.0")
+            fi
+            SAFE_BRANCH=$(echo "${BRANCH:-main}" | tr '/' '-')
+            BUILD_TAG="${SAFE_BRANCH}-${APP_VERSION}-${BUILD_NUMBER}"
             FILENAME=$(basename "$ARTIFACT")
-            DEST="${NEXUS_URL}/repository/${NEXUS_REPO}/${TARGET_ENV}/${BUILD_NUMBER}/${FILENAME}"
-            echo "Uploading $ARTIFACT to $DEST ..."
+            DEST="${NEXUS_URL}/repository/${NEXUS_REPO}/${TARGET_ENV}/${BUILD_TAG}/${FILENAME}"
+            echo "Uploading $ARTIFACT as $BUILD_TAG to $DEST ..."
             curl -fsSL -u "$NEXUS_USER:$NEXUS_PASS" --upload-file "$ARTIFACT" "$DEST"
-            echo "Uploaded successfully to Nexus."
+            echo "Uploaded $BUILD_TAG successfully to Nexus."
           '''
         }
       }
