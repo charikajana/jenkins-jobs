@@ -92,27 +92,30 @@ pipeline {
 
     stage('Deploy & Start Application') {
       steps {
-        sh '''
-          GCP_PROJECT=$(curl -sf -H "Metadata-Flavor: Google" http://metadata.google.internal/computeMetadata/v1/project/project-id)
+        withCredentials([usernamePassword(credentialsId: 'cloudsql-credentials', usernameVariable: 'DB_USER_CRED', passwordVariable: 'DB_PASS_CRED')]) {
+          sh '''
+            GCP_PROJECT=$(curl -sf -H "Metadata-Flavor: Google" http://metadata.google.internal/computeMetadata/v1/project/project-id)
 
-          cat <<'DEPLOY_EOF' > deploy-remote.sh
+            cat <<'DEPLOY_EOF' > deploy-remote.sh
 #!/usr/bin/env bash
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 
-if ! command -v java >/dev/null 2>&1; then
+if ! dpkg -s temurin-25-jdk >/dev/null 2>&1; then
   sudo apt-get update -y
-  sudo apt-get install -y ca-certificates curl gnupg wget
+  sudo apt-get install -y ca-certificates curl gnupg wget unzip
   sudo install -d -m 0755 /etc/apt/keyrings
   wget -qO - https://packages.adoptium.net/artifactory/api/gpg/key/public | sudo tee /etc/apt/keyrings/adoptium.asc >/dev/null
   CODENAME=$(awk -F= '/^VERSION_CODENAME/{print $2}' /etc/os-release)
   echo "deb [signed-by=/etc/apt/keyrings/adoptium.asc] https://packages.adoptium.net/artifactory/deb ${CODENAME} main" | sudo tee /etc/apt/sources.list.d/adoptium.list >/dev/null
   sudo apt-get update -y
-  sudo apt-get install -y temurin-25-jre
+  sudo apt-get install -y temurin-25-jdk
 fi
 
 sudo mkdir -p /opt/app
 sudo mv /tmp/app.war /opt/app/app.war
+sudo mv /tmp/openionpoll.env /opt/app/openionpoll.env
+sudo chmod 0600 /opt/app/openionpoll.env
 
 cat <<'UNIT' | sudo tee /etc/systemd/system/openionpoll.service >/dev/null
 [Unit]
@@ -122,6 +125,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+EnvironmentFile=/opt/app/openionpoll.env
 ExecStart=/usr/bin/java -jar /opt/app/app.war --server.port=8080
 Restart=always
 RestartSec=5
@@ -135,12 +139,19 @@ sudo systemctl enable --now openionpoll
 sudo systemctl restart openionpoll
 DEPLOY_EOF
 
-          gcloud compute scp deploy-artifact/app.war deploy-remote.sh "${vmName}:/tmp/" \
-            --zone="${GCP_ZONE}" --project="${GCP_PROJECT}" --internal-ip --quiet
+            cat <<ENV_EOF > openionpoll.env
+SPRING_DATASOURCE_URL=jdbc:postgresql://${DB_HOST}:5432/${DB_NAME}
+SPRING_DATASOURCE_USERNAME=${DB_USER_CRED}
+SPRING_DATASOURCE_PASSWORD=${DB_PASS_CRED}
+ENV_EOF
 
-          gcloud compute ssh "${vmName}" --zone="${GCP_ZONE}" --project="${GCP_PROJECT}" --internal-ip --quiet \
-            --command="bash /tmp/deploy-remote.sh"
-        '''
+            gcloud compute scp deploy-artifact/app.war deploy-remote.sh openionpoll.env "${vmName}:/tmp/" \
+              --zone="${GCP_ZONE}" --project="${GCP_PROJECT}" --internal-ip --quiet
+
+            gcloud compute ssh "${vmName}" --zone="${GCP_ZONE}" --project="${GCP_PROJECT}" --internal-ip --quiet \
+              --command="bash /tmp/deploy-remote.sh"
+          '''
+        }
       }
     }
 
@@ -153,7 +164,7 @@ DEPLOY_EOF
 
           echo "Waiting for OpenionPoll on http://${VM_IP}:8080 ..."
           for i in $(seq 1 24); do
-            if curl -fsS "http://${VM_IP}:8080" >/dev/null 2>&1; then
+            if curl -fsSL "http://${VM_IP}:8080" >/dev/null 2>&1; then
               echo "SUCCESS: OpenionPoll (${buildNumber}) is UP on ${vmName} (Internal: ${VM_IP}:8080, External: ${VM_EXT_IP}:8080)"
               exit 0
             fi
