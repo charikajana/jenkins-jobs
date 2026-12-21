@@ -1,0 +1,39 @@
+pipeline {
+  agent any
+
+  environment {
+    TARGET_ENV = "${env.JOB_NAME.tokenize('/')[0]}"
+    APP_REPO   = 'https://github.com/charikajana/OpenionPoll.git'
+  }
+
+  stages {
+    stage('Checkout OpenionPoll') {
+      steps {
+        git branch: 'main', url: "${env.APP_REPO}"
+      }
+    }
+
+    stage('Build') {
+      steps {
+        sh '''
+          echo "Building OpenionPoll for environment: ${TARGET_ENV} (Build #${BUILD_NUMBER})"
+          if [ -f pom.xml ]; then
+            mvn clean package -DskipTests
+          elif [ -f package.json ]; then
+            npm install && npm run build
+          else
+            mkdir -p dist
+            tar -czf dist/openionpoll-${BUILD_NUMBER}.tar.gz --exclude=.git --exclude=dist .
+          fi
+        '''
+      }
+    }
+
+    stage('Archive Artifact') {
+      steps {
+        archiveArtifacts artifacts: 'target/*.war,target/*.jar,dist/*', allowEmptyArchive: true
+        echo "Build #${BUILD_NUMBER} for ${TARGET_ENV} completed."
+      }
+    }
+  }
+}
