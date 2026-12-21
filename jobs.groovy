@@ -80,9 +80,41 @@ pipelineJob('webapp-deploy') {
 
   pipelineJob("${envName}/deploy") {
     displayName("OpenionPoll - Deploy (${envName})")
-    description("Deploys a selected ${envName} build of OpenionPoll")
+    description("Lists all ${envName} builds stored in Nexus and deploys the selected build")
     parameters {
-      runParam('buildNumber', "${envName}/build", "Select successful ${envName} build to deploy", 'SUCCESSFUL')
+      activeChoiceParam('buildNumber') {
+        description("Automatically lists all ${envName} builds available in Nexus (openionpoll-releases/${envName}/)")
+        choiceType('SINGLE_SELECT')
+        filterable()
+        groovyScript {
+          script("""
+            import groovy.json.JsonSlurper
+            try {
+              def props = jenkins.model.Jenkins.get().getGlobalNodeProperties()
+              def nexusUrl = ''
+              props.each { p ->
+                if (p.hasProperty('envVars') && p.envVars?.containsKey('NEXUS_URL')) {
+                  nexusUrl = p.envVars.get('NEXUS_URL')
+                }
+              }
+              if (!nexusUrl) { return ['NEXUS_URL-not-set'] }
+              def url = "\${nexusUrl}/service/rest/v1/search/assets?repository=openionpoll-releases&group=/${envName}"
+              def conn = new URL(url).openConnection()
+              conn.setConnectTimeout(3000)
+              conn.setReadTimeout(3000)
+              def json = new JsonSlurper().parseText(conn.getInputStream().getText())
+              def builds = json.items.collect { item ->
+                def parts = item.path.split('/')
+                parts.size() >= 2 ? parts[1] : null
+              }.findAll { it != null && it.isInteger() }.unique().sort { a, b -> (b as int) <=> (a as int) }
+              return builds ?: ['no-builds-in-nexus']
+            } catch (Exception e) {
+              return ["error: \${e.message}"]
+            }
+          """.stripIndent())
+          fallbackScript("return ['error-loading-nexus-builds']")
+        }
+      }
     }
     definition {
       cpsScm {

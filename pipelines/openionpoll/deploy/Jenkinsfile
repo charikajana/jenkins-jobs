@@ -10,8 +10,7 @@ pipeline {
     stage('Validate Deployment') {
       steps {
         echo "Environment : ${env.TARGET_ENV}"
-        echo "Build URL   : ${params.buildNumber ?: 'latest'}"
-        echo "Build #     : ${env.buildNumber_NUMBER ?: 'latest'}"
+        echo "Build #     : ${params.buildNumber ?: 'none'}"
       }
     }
 
@@ -19,10 +18,10 @@ pipeline {
       steps {
         withCredentials([usernamePassword(credentialsId: 'nexus-credentials', usernameVariable: 'NEXUS_USER', passwordVariable: 'NEXUS_PASS')]) {
           sh '''
-            BUILD_ID="${buildNumber_NUMBER:-}"
-            if [ -z "$BUILD_ID" ] || [ -z "${NEXUS_URL:-}" ]; then
-              echo "Skipping Nexus download (missing buildNumber or NEXUS_URL)."
-              exit 0
+            BUILD_ID="${buildNumber:-}"
+            if [ -z "$BUILD_ID" ] || [ "$BUILD_ID" = "no-builds-in-nexus" ] || [ -z "${NEXUS_URL:-}" ]; then
+              echo "ERROR: Invalid buildNumber ($BUILD_ID) or NEXUS_URL not set."
+              exit 1
             fi
             ASSET_URL=$(curl -fsSL -u "$NEXUS_USER:$NEXUS_PASS" \
               "${NEXUS_URL}/service/rest/v1/search/assets?repository=${NEXUS_REPO}&group=/${TARGET_ENV}/${BUILD_ID}" \
@@ -42,7 +41,7 @@ pipeline {
     stage('Deploy OpenionPoll') {
       steps {
         sh '''
-          echo "Deploying OpenionPoll Build #${buildNumber_NUMBER:-latest} to ${TARGET_ENV}..."
+          echo "Deploying OpenionPoll Build #${buildNumber:-latest} to ${TARGET_ENV}..."
         '''
       }
     }
