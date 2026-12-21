@@ -61,6 +61,7 @@ pipeline {
             echo "VM ${vmName} not found — creating fresh VM..."
           fi
 
+          ENV_LABEL=$(echo "${TARGET_ENV}" | tr '[:upper:]' '[:lower:]')
           gcloud compute instances create "${vmName}" \
             --project="${GCP_PROJECT}" \
             --zone="${GCP_ZONE}" \
@@ -70,7 +71,7 @@ pipeline {
             --image-family=ubuntu-2204-lts \
             --image-project=ubuntu-os-cloud \
             --boot-disk-size=20GB \
-            --labels="managed-by=jenkins,env=${TARGET_ENV}"
+            --labels="managed-by=jenkins,env=${ENV_LABEL}"
 
           echo "Waiting for SSH on ${vmName}..."
           for i in $(seq 1 30); do
