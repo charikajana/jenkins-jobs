@@ -95,26 +95,26 @@ pipeline {
         sh '''
           GCP_PROJECT=$(curl -sf -H "Metadata-Flavor: Google" http://metadata.google.internal/computeMetadata/v1/project/project-id)
 
-          gcloud compute scp deploy-artifact/app.war "${vmName}:/tmp/app.war" \
-            --zone="${GCP_ZONE}" --project="${GCP_PROJECT}" --internal-ip --quiet
+          cat <<'DEPLOY_EOF' > deploy-remote.sh
+#!/usr/bin/env bash
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
 
-          gcloud compute ssh "${vmName}" --zone="${GCP_ZONE}" --project="${GCP_PROJECT}" --internal-ip --quiet --command="
-            set -euo pipefail
-            export DEBIAN_FRONTEND=noninteractive
-            if ! command -v java >/dev/null 2>&1; then
-              sudo apt-get update -y
-              sudo apt-get install -y ca-certificates curl gnupg wget
-              sudo install -d -m 0755 /etc/apt/keyrings
-              wget -qO - https://packages.adoptium.net/artifactory/api/gpg/key/public | sudo tee /etc/apt/keyrings/adoptium.asc >/dev/null
-              echo \"deb [signed-by=/etc/apt/keyrings/adoptium.asc] https://packages.adoptium.net/artifactory/deb \$(awk -F= '/^VERSION_CODENAME/{print\$2}' /etc/os-release) main\" | sudo tee /etc/apt/sources.list.d/adoptium.list >/dev/null
-              sudo apt-get update -y
-              sudo apt-get install -y temurin-25-jre
-            fi
+if ! command -v java >/dev/null 2>&1; then
+  sudo apt-get update -y
+  sudo apt-get install -y ca-certificates curl gnupg wget
+  sudo install -d -m 0755 /etc/apt/keyrings
+  wget -qO - https://packages.adoptium.net/artifactory/api/gpg/key/public | sudo tee /etc/apt/keyrings/adoptium.asc >/dev/null
+  CODENAME=$(awk -F= '/^VERSION_CODENAME/{print $2}' /etc/os-release)
+  echo "deb [signed-by=/etc/apt/keyrings/adoptium.asc] https://packages.adoptium.net/artifactory/deb ${CODENAME} main" | sudo tee /etc/apt/sources.list.d/adoptium.list >/dev/null
+  sudo apt-get update -y
+  sudo apt-get install -y temurin-25-jre
+fi
 
-            sudo mkdir -p /opt/app
-            sudo mv /tmp/app.war /opt/app/app.war
+sudo mkdir -p /opt/app
+sudo mv /tmp/app.war /opt/app/app.war
 
-            cat <<'UNIT' | sudo tee /etc/systemd/system/openionpoll.service >/dev/null
+cat <<'UNIT' | sudo tee /etc/systemd/system/openionpoll.service >/dev/null
 [Unit]
 Description=OpenionPoll Spring Boot Application
 After=network-online.target
@@ -130,10 +130,16 @@ RestartSec=5
 WantedBy=multi-user.target
 UNIT
 
-            sudo systemctl daemon-reload
-            sudo systemctl enable --now openionpoll
-            sudo systemctl restart openionpoll
-          "
+sudo systemctl daemon-reload
+sudo systemctl enable --now openionpoll
+sudo systemctl restart openionpoll
+DEPLOY_EOF
+
+          gcloud compute scp deploy-artifact/app.war deploy-remote.sh "${vmName}:/tmp/" \
+            --zone="${GCP_ZONE}" --project="${GCP_PROJECT}" --internal-ip --quiet
+
+          gcloud compute ssh "${vmName}" --zone="${GCP_ZONE}" --project="${GCP_PROJECT}" --internal-ip --quiet \
+            --command="bash /tmp/deploy-remote.sh"
         '''
       }
     }
