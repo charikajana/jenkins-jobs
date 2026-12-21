@@ -98,12 +98,14 @@ pipelineJob('webapp-deploy') {
                 }
               }
               if (!nexusUrl) { return ['NEXUS_URL-not-set'] }
-              def url = "\${nexusUrl}/service/rest/v1/search/assets?repository=openionpoll-releases&group=/${envName}"
+              def url = "\${nexusUrl}/service/rest/v1/search/assets?repository=openionpoll-releases"
               def conn = new URL(url).openConnection()
               conn.setConnectTimeout(3000)
               conn.setReadTimeout(3000)
               def json = new JsonSlurper().parseText(conn.getInputStream().getText())
-              def builds = json.items.collect { item ->
+              def builds = json.items.findAll { item ->
+                item.path?.startsWith("${envName}/")
+              }.collect { item ->
                 def parts = item.path.split('/')
                 parts.size() >= 2 ? parts[1] : null
               }.findAll { it != null && it.isInteger() }.unique().sort { a, b -> (b as int) <=> (a as int) }
