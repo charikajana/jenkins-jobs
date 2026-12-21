@@ -73,13 +73,19 @@ pipeline {
             --boot-disk-size=20GB \
             --labels="managed-by=jenkins,env=${ENV_LABEL}"
 
-          echo "Waiting for SSH on ${vmName}..."
-          for i in $(seq 1 30); do
-            if gcloud compute ssh "${vmName}" --zone="${GCP_ZONE}" --project="${GCP_PROJECT}" --tunnel-through-iap --quiet --command="true" 2>/dev/null; then
+          echo "Waiting for SSH on ${vmName} (via internal IP)..."
+          SSH_READY=false
+          for i in $(seq 1 18); do
+            if gcloud compute ssh "${vmName}" --zone="${GCP_ZONE}" --project="${GCP_PROJECT}" --internal-ip --quiet --command="true"; then
+              SSH_READY=true
               break
             fi
             sleep 10
           done
+          if [ "$SSH_READY" != "true" ]; then
+            echo "ERROR: Timed out waiting for SSH on ${vmName}"
+            exit 1
+          fi
         '''
       }
     }
@@ -90,9 +96,9 @@ pipeline {
           GCP_PROJECT=$(curl -sf -H "Metadata-Flavor: Google" http://metadata.google.internal/computeMetadata/v1/project/project-id)
 
           gcloud compute scp deploy-artifact/app.war "${vmName}:/tmp/app.war" \
-            --zone="${GCP_ZONE}" --project="${GCP_PROJECT}" --tunnel-through-iap --quiet
+            --zone="${GCP_ZONE}" --project="${GCP_PROJECT}" --internal-ip --quiet
 
-          gcloud compute ssh "${vmName}" --zone="${GCP_ZONE}" --project="${GCP_PROJECT}" --tunnel-through-iap --quiet --command="
+          gcloud compute ssh "${vmName}" --zone="${GCP_ZONE}" --project="${GCP_PROJECT}" --internal-ip --quiet --command="
             set -euo pipefail
             export DEBIAN_FRONTEND=noninteractive
             if ! command -v java >/dev/null 2>&1; then
