@@ -85,6 +85,7 @@ pipelineJob('webapp-deploy') {
     displayName("OpenionPoll - Deploy (${envName})")
     description("Lists all ${envName} builds stored in Nexus and deploys the selected build")
     parameters {
+      stringParam('vmName', "${envName.toLowerCase()}1", "Target VM name in GCP (creates if missing, or destroys & recreates if present)")
       activeChoiceParam('buildNumber') {
         description("Automatically lists all ${envName} builds available in Nexus (openionpoll-releases/${envName}/)")
         choiceType('SINGLE_SELECT')
