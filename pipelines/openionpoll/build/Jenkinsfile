@@ -6,7 +6,6 @@ pipeline {
   }
 
   environment {
-    TARGET_ENV = "${env.JOB_NAME.tokenize('/')[0]}"
     APP_REPO   = 'https://github.com/charikajana/OpenionPoll.git'
     NEXUS_REPO = 'openionpoll-releases'
   }
@@ -21,7 +20,7 @@ pipeline {
     stage('Build') {
       steps {
         sh '''
-          echo "Building OpenionPoll for environment: ${TARGET_ENV} (Branch: ${BRANCH:-main}, Build #${BUILD_NUMBER})"
+          echo "Building OpenionPoll (Branch: ${BRANCH:-main}, Build #${BUILD_NUMBER})"
           if [ -f pom.xml ]; then
             mvn clean package -DskipTests
           elif [ -f package.json ]; then
@@ -60,7 +59,7 @@ pipeline {
             SAFE_BRANCH=$(echo "${BRANCH:-main}" | tr '/' '-')
             BUILD_TAG="${SAFE_BRANCH}-${APP_VERSION}-${BUILD_NUMBER}"
             FILENAME=$(basename "$ARTIFACT")
-            DEST="${NEXUS_URL}/repository/${NEXUS_REPO}/${TARGET_ENV}/${BUILD_TAG}/${FILENAME}"
+            DEST="${NEXUS_URL}/repository/${NEXUS_REPO}/releases/${BUILD_TAG}/${FILENAME}"
             echo "Uploading $ARTIFACT as $BUILD_TAG to $DEST ..."
             curl -fsSL -u "$NEXUS_USER:$NEXUS_PASS" --upload-file "$ARTIFACT" "$DEST"
             echo "Uploaded $BUILD_TAG successfully to Nexus."

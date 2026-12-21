@@ -34,10 +34,10 @@ pipeline {
               exit 1
             fi
             ASSET_URL=$(curl -fsSL -u "$NEXUS_USER:$NEXUS_PASS" \
-              "${NEXUS_URL}/service/rest/v1/search/assets?repository=${NEXUS_REPO}&group=/${TARGET_ENV}/${buildNumber}" \
+              "${NEXUS_URL}/service/rest/v1/search/assets?repository=${NEXUS_REPO}&group=/releases/${buildNumber}" \
               | python3 -c "import sys,json; items=json.load(sys.stdin).get('items',[]); print(items[0]['downloadUrl'] if items else '')")
             if [ -z "$ASSET_URL" ]; then
-              echo "ERROR: No artifact found in Nexus for ${TARGET_ENV}/${buildNumber}"
+              echo "ERROR: No artifact found in Nexus for releases/${buildNumber}"
               exit 1
             fi
             rm -rf deploy-artifact && mkdir -p deploy-artifact

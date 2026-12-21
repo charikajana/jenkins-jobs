@@ -54,40 +54,62 @@ pipelineJob('webapp-deploy') {
   }
 }
 
+pipelineJob('openionpoll-build') {
+  displayName('OpenionPoll - Build')
+  description('Builds https://github.com/charikajana/OpenionPoll.git and uploads artifact to Nexus')
+  parameters {
+    stringParam('BRANCH', 'main', 'Git branch of OpenionPoll to build')
+  }
+  definition {
+    cpsScm {
+      scm {
+        git {
+          remote {
+            url('https://github.com/charikajana/jenkins-jobs.git')
+          }
+          branch('*/main')
+        }
+      }
+      scriptPath('pipelines/openionpoll/build/Jenkinsfile')
+    }
+  }
+}
+
+pipelineJob('destroy-vm') {
+  displayName('Destroy GCP VM')
+  description('Destroys a given GCP VM instance if present, or reports if not found in that location')
+  parameters {
+    stringParam('vmName', '', 'Name of the GCP VM instance to destroy (e.g. dev1, dev2)')
+    stringParam('zone', 'us-central1-a', 'GCP zone / location of the VM instance')
+  }
+  definition {
+    cpsScm {
+      scm {
+        git {
+          remote {
+            url('https://github.com/charikajana/jenkins-jobs.git')
+          }
+          branch('*/main')
+        }
+      }
+      scriptPath('pipelines/openionpoll/destroy/Jenkinsfile')
+    }
+  }
+}
+
 ['Dev', 'PrePROD', 'PROD'].each { envName ->
   folder(envName) {
     displayName(envName)
-    description("OpenionPoll ${envName} environment jobs")
-  }
-
-  pipelineJob("${envName}/build") {
-    displayName("OpenionPoll - Build (${envName})")
-    description("Builds https://github.com/charikajana/OpenionPoll.git for ${envName}")
-    parameters {
-      stringParam('BRANCH', 'main', 'Git branch of OpenionPoll to build')
-    }
-    definition {
-      cpsScm {
-        scm {
-          git {
-            remote {
-              url('https://github.com/charikajana/jenkins-jobs.git')
-            }
-            branch('*/main')
-          }
-        }
-        scriptPath('pipelines/openionpoll/build/Jenkinsfile')
-      }
-    }
+    description("OpenionPoll ${envName} environment deployment")
   }
 
   pipelineJob("${envName}/deploy") {
     displayName("OpenionPoll - Deploy (${envName})")
-    description("Lists all ${envName} builds stored in Nexus and deploys the selected build")
+    description("Lists all builds stored in Nexus and deploys the selected build to ${envName}")
     parameters {
       stringParam('vmName', "${envName.toLowerCase()}1", "Target VM name in GCP (creates if missing, or destroys & recreates if present)")
       activeChoiceParam('buildNumber') {
-        description("Automatically lists all ${envName} builds available in Nexus (openionpoll-releases/${envName}/)")
+        description("Automatically lists all builds available in Nexus (openionpoll-releases/releases/)")
         choiceType('SINGLE_SELECT')
         filterable()
         groovyScript {
@@ -110,7 +132,7 @@ pipelineJob('webapp-deploy') {
               def builds = json.items.collect { item ->
                 (item.path ?: '').replaceFirst('^/', '')
               }.findAll { p ->
-                p.startsWith("${envName}/")
+                p.startsWith('releases/')
               }.collect { p ->
                 def parts = p.split('/')
                 parts.size() >= 2 ? parts[1] : null

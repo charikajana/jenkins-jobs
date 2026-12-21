@@ -1,0 +1,38 @@
+pipeline {
+  agent any
+
+  parameters {
+    string(name: 'vmName', defaultValue: '', description: 'Name of the GCP VM instance to destroy (e.g. dev1, dev2)')
+    string(name: 'zone', defaultValue: 'us-central1-a', description: 'GCP zone / location of the VM instance')
+  }
+
+  stages {
+    stage('Validate Input') {
+      steps {
+        script {
+          if (!params.vmName?.trim()) {
+            error('vmName parameter is required (e.g. dev1)')
+          }
+        }
+      }
+    }
+
+    stage('Check & Destroy VM') {
+      steps {
+        sh '''
+          GCP_PROJECT=$(curl -sf -H "Metadata-Flavor: Google" http://metadata.google.internal/computeMetadata/v1/project/project-id)
+          VM_NAME=$(echo "${vmName}" | xargs)
+          VM_ZONE=$(echo "${zone}" | xargs)
+
+          if gcloud compute instances describe "${VM_NAME}" --zone="${VM_ZONE}" --project="${GCP_PROJECT}" >/dev/null 2>&1; then
+            echo "Instance '${VM_NAME}' found in '${VM_ZONE}' (project '${GCP_PROJECT}'). Destroying..."
+            gcloud compute instances delete "${VM_NAME}" --zone="${VM_ZONE}" --project="${GCP_PROJECT}" --quiet
+            echo "SUCCESS: Instance '${VM_NAME}' has been destroyed."
+          else
+            echo "Given instance '${VM_NAME}' is not present in location '${VM_ZONE}' (project '${GCP_PROJECT}')."
+          fi
+        '''
+      }
+    }
+  }
+}
