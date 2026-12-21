@@ -103,10 +103,12 @@ pipelineJob('webapp-deploy') {
               conn.setConnectTimeout(3000)
               conn.setReadTimeout(3000)
               def json = new JsonSlurper().parseText(conn.getInputStream().getText())
-              def builds = json.items.findAll { item ->
-                item.path?.startsWith("${envName}/")
-              }.collect { item ->
-                def parts = item.path.split('/')
+              def builds = json.items.collect { item ->
+                (item.path ?: '').replaceFirst('^/', '')
+              }.findAll { p ->
+                p.startsWith("${envName}/")
+              }.collect { p ->
+                def parts = p.split('/')
                 parts.size() >= 2 ? parts[1] : null
               }.findAll { it != null && it.isInteger() }.unique().sort { a, b -> (b as int) <=> (a as int) }
               return builds ?: ['no-builds-in-nexus']
