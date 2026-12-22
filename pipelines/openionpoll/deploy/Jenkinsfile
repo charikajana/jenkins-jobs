@@ -139,10 +139,16 @@ sudo systemctl enable --now openionpoll
 sudo systemctl restart openionpoll
 DEPLOY_EOF
 
+            WAHA_KEY=$(gcloud compute ssh nginx-nexus-vm --zone="${GCP_ZONE}" --project="${GCP_PROJECT}" --internal-ip --quiet \
+              --command="sudo docker inspect waha --format '{{range .Config.Env}}{{println .}}{{end}}' | grep '^WAHA_API_KEY=' | cut -d= -f2-" 2>/dev/null || true)
+            WAHA_URL="http://nginx-nexus-vm.${GCP_ZONE}.c.${GCP_PROJECT}.internal:3000"
+
             cat <<ENV_EOF > openionpoll.env
 SPRING_DATASOURCE_URL=jdbc:postgresql://${DB_HOST}:5432/${DB_NAME}
 SPRING_DATASOURCE_USERNAME=${DB_USER_CRED}
 SPRING_DATASOURCE_PASSWORD=${DB_PASS_CRED}
+WAHA_BASE_URL=${WAHA_URL}
+WAHA_API_KEY=${WAHA_KEY}
 ENV_EOF
 
             gcloud compute scp deploy-artifact/app.war deploy-remote.sh openionpoll.env "${vmName}:/tmp/" \
